@@ -10,6 +10,8 @@ import streamlit as st
 
 ROOT = Path(__file__).resolve().parent
 DASHBOARD_DATA = ROOT / "data" / "clean" / "dashboard.parquet"
+DAY_ORDERS_RESULT = ROOT / "data" / "clean" / "day_orders_result.csv"
+FORECAST_DATA = ROOT / "data" / "clean" / "night_orders_forecast.csv"
 HOUR_BANDS = ["00-04", "04-12", "12-17", "17-22", "22-24"]
 GROUP_FREE = "free_delivery"
 GROUP_CONTROL = "control"
@@ -54,6 +56,13 @@ def load_dashboard_data(path: str, file_version: int) -> pd.DataFrame:
         ).fetchdf()
     finally:
         connection.close()
+
+
+@st.cache_data(show_spinner=False)
+def load_csv_data(path: str, file_version: int) -> pd.DataFrame:
+    if Path(path).stat().st_mtime_ns != file_version:
+        raise ValueError(f"CSV file changed while loading: {path}")
+    return pd.read_csv(path)
 
 
 def indian_grouping(value: float, decimals: int = 2) -> str:
@@ -620,6 +629,35 @@ st.markdown(
         animation: fade-in 360ms ease-out both;
         transition: transform 160ms ease, box-shadow 160ms ease;
     }
+    .day-order-result-card {
+        margin: 0.25rem 0 1rem;
+        padding: 15px 18px;
+        border: 1px solid #E6E3EF;
+        border-left: 4px solid #7C5CFC;
+        border-radius: 12px;
+        background: #FFFFFF;
+        box-shadow: 0 3px 12px rgba(43, 37, 80, 0.055);
+    }
+    .day-order-result-title {
+        color: #73748A;
+        font-size: 0.73rem;
+        font-weight: 650;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+    }
+    .day-order-result-value {
+        margin-top: 5px;
+        color: #24243A;
+        font-family: "Poppins", sans-serif;
+        font-size: 1.25rem;
+        font-weight: 700;
+    }
+    .day-order-result-detail {
+        margin-top: 5px;
+        color: #73748A;
+        font-size: 0.82rem;
+        line-height: 1.5;
+    }
     .hero-label {
         color: #73748A;
         font-size: 0.72rem;
@@ -827,6 +865,7 @@ with st.sidebar:
         "Overview": "◉  Overview",
         "Unit economics": "▤  Unit economics",
         "Experiment": "↗  Experiment",
+        "Forecast": "◷  Forecast",
         "Fix the nights": "◒  Fix the nights",
     }
     selected_page = st.radio(
@@ -1080,8 +1119,83 @@ if break_even_orders is not None:
         key="break-even-progress",
     )
 
+def render_day_order_result() -> None:
+    st.markdown("#### Day orders by night-user segment")
+    if not DAY_ORDERS_RESULT.exists():
+        st.info("Run src/06_day_orders.py to generate the day-order result.")
+        return
+
+    result_frame = load_csv_data(
+        str(DAY_ORDERS_RESULT),
+        DAY_ORDERS_RESULT.stat().st_mtime_ns,
+    )
+    required = {
+        "night_users",
+        "other_users",
+        "night_pre_mean",
+        "night_post_mean",
+        "night_change",
+        "other_pre_mean",
+        "other_post_mean",
+        "other_change",
+        "difference_in_change",
+        "ci_low",
+        "ci_high",
+        "p_value",
+    }
+    missing = required - set(result_frame.columns)
+    if missing:
+        st.error(
+            "Day-order result data is missing columns: "
+            + ", ".join(sorted(missing))
+        )
+        return
+    if len(result_frame) != 1:
+        st.error("Day-order result data must contain exactly one summary row.")
+        return
+
+    result = result_frame.iloc[0]
+    p_value_text = (
+        "<0.001" if float(result["p_value"]) < 0.001
+        else f"{float(result['p_value']):.3g}"
+    )
+    st.markdown(
+        f"""
+        <div class="day-order-result-card">
+          <div class="day-order-result-title">
+            Difference in change · night users minus other assigned users
+          </div>
+          <div class="day-order-result-value">
+            {float(result["difference_in_change"]):+,.3f} day orders / user
+          </div>
+          <div class="day-order-result-detail">
+            95% CI [{float(result["ci_low"]):+,.3f},
+            {float(result["ci_high"]):+,.3f}] · Welch p={p_value_text}
+          </div>
+          <div class="day-order-result-detail">
+            Night users ({format_count(int(result["night_users"]))}):
+            {float(result["night_pre_mean"]):,.3f} before →
+            {float(result["night_post_mean"]):,.3f} since launch
+            ({float(result["night_change"]):+,.3f});
+            other users ({format_count(int(result["other_users"]))}):
+            {float(result["other_pre_mean"]):,.3f} →
+            {float(result["other_post_mean"]):,.3f}
+            ({float(result["other_change"]):+,.3f}).
+            Includes all assigned users, including those with zero orders.
+          </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+    st.caption(
+        "This is an observed comparison by post-launch night-user status, not a "
+        "randomized estimate of the effect of ordering at night."
+    )
+
+
 def render_overview() -> None:
     st.subheader("Selected performance")
+    render_day_order_result()
     if filtered.empty:
         st.info("No delivered orders match the selected filters.")
     else:
@@ -1499,6 +1613,115 @@ def render_overview() -> None:
                 st.info("No stores match this city and the current filters.")
         else:
             st.info("No cities match the current filters.")
+
+def render_forecast() -> None:
+    st.subheader("Four-week night-order forecast by city")
+    st.caption(
+        "Forecasts use each city's average night orders over the latest four "
+        "observed post-launch weeks. Sidebar filters do not change these values."
+    )
+    if not FORECAST_DATA.exists():
+        st.error("Forecast data is missing. Run src/07_forecast.py first.")
+        return
+
+    forecast = load_csv_data(
+        str(FORECAST_DATA),
+        FORECAST_DATA.stat().st_mtime_ns,
+    )
+    required = {
+        "city",
+        "forecast_week",
+        "week_start",
+        "forecast_night_orders",
+    }
+    missing = required - set(forecast.columns)
+    if missing:
+        st.error(
+            "Forecast data is missing columns: " + ", ".join(sorted(missing))
+        )
+        return
+    if forecast.empty:
+        st.info("The forecast file has no city-week rows.")
+        return
+
+    forecast["forecast_week"] = forecast["forecast_week"].astype(int)
+    forecast["week_start"] = pd.to_datetime(forecast["week_start"])
+    forecast["forecast_night_orders"] = pd.to_numeric(
+        forecast["forecast_night_orders"],
+        errors="raise",
+    )
+    forecast = forecast.sort_values(["forecast_week", "city"])
+    forecast["week_label"] = forecast["week_start"].map(
+        lambda value: f"{value.day} {value.strftime('%b')}"
+    )
+    city_summary = (
+        forecast.groupby("city", as_index=False)
+        .agg(forecast_night_orders=("forecast_night_orders", "mean"))
+        .sort_values("forecast_night_orders")
+    )
+    forecast_chart = px.bar(
+        city_summary,
+        x="forecast_night_orders",
+        y="city",
+        orientation="h",
+        text="forecast_night_orders",
+        color="city",
+        category_orders={"city": city_summary["city"].tolist()},
+        color_discrete_sequence=[VIOLET_COLOR, TEAL_COLOR, ORANGE_COLOR, "#6077D9"],
+        labels={
+            "forecast_night_orders": "Average weekly forecast night orders",
+            "city": "City",
+        },
+        title="Average weekly forecast night orders by city",
+    )
+    forecast_chart.update_traces(
+        texttemplate="%{text:,.2f}",
+        textposition="outside",
+        cliponaxis=False,
+        hovertemplate=(
+            "<b>%{y}</b><br>Average weekly forecast: %{x:,.2f}"
+            " night orders<extra></extra>"
+        ),
+    )
+    forecast_chart.update_layout(
+        showlegend=False,
+        bargap=0.38,
+        barcornerradius=6,
+        margin={"l": 20, "r": 55, "t": 82, "b": 35},
+    )
+    forecast_chart.update_xaxes(
+        title="Average weekly forecast night orders",
+        tickformat=",.0f",
+    )
+    forecast_chart.update_yaxes(title="", categoryorder="total ascending")
+    st.plotly_chart(
+        style_plot(forecast_chart, height=370),
+        width="stretch",
+        config=PLOTLY_CONFIG,
+        key="forecast-night-orders",
+    )
+    first_week = int(forecast["forecast_week"].min())
+    last_week = int(forecast["forecast_week"].max())
+    st.caption(
+        f"Takeaway: each city's weekly forecast stays flat by design, using "
+        f"the same trailing four-week average. Backtest details are "
+        f"in reports/forecast.md (post-launch weeks {first_week}-{last_week} "
+        "are forecast periods)."
+    )
+
+    table = forecast[["city", "week_label", "forecast_night_orders"]].copy()
+    table["forecast_night_orders"] = table["forecast_night_orders"].map(
+        lambda value: format_count(float(value))
+    )
+    table = table.rename(
+        columns={
+            "city": "City",
+            "week_label": "Week starting",
+            "forecast_night_orders": "Forecast night orders",
+        }
+    )
+    st.dataframe(table, hide_index=True, width="stretch")
+
 
 def render_unit_economics() -> None:
     st.subheader("Per-order economics")
@@ -2011,5 +2234,7 @@ elif selected_page == "Unit economics":
     render_unit_economics()
 elif selected_page == "Experiment":
     render_experiment()
+elif selected_page == "Forecast":
+    render_forecast()
 else:
     render_fix_nights()

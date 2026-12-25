@@ -16,6 +16,8 @@ REQUIRED_COLUMNS = {
     "experiment_group",
     "customer_id",
     "gmv",
+    "discount",
+    "delivery_fee",
     "net_revenue",
     "rider_cost",
     "packaging",
@@ -23,6 +25,9 @@ REQUIRED_COLUMNS = {
     "margin",
     "on_time",
     "assigned_user_count",
+    "order_date",
+    "night_enabled",
+    "night_enabled_store_count",
 }
 
 
@@ -62,6 +67,15 @@ def main() -> None:
             SELECT experiment_group, count(DISTINCT customer_id) AS user_count
             FROM assignments
             GROUP BY experiment_group
+            """
+        )
+        connection.execute(
+            """
+            CREATE TEMP TABLE city_night_store_counts AS
+            SELECT city, count(*) AS night_enabled_store_count
+            FROM stores
+            WHERE night_enabled
+            GROUP BY city
             """
         )
         connection.execute(
@@ -139,6 +153,8 @@ def main() -> None:
                 order_base.experiment_group,
                 order_base.customer_id,
                 order_base.gmv,
+                order_base.discount,
+                order_base.delivery_fee,
                 order_base.gross_margin_on_goods
                     * (order_base.gmv - order_base.discount)
                     + order_base.delivery_fee AS net_revenue,
@@ -171,9 +187,13 @@ def main() -> None:
                     order_base.delivered_minutes <= order_base.promised_minutes,
                     false
                 ) AS on_time,
-                assigned_user_counts.user_count AS assigned_user_count
+                assigned_user_counts.user_count AS assigned_user_count,
+                stores.night_enabled,
+                city_night_store_counts.night_enabled_store_count
             FROM order_base
             LEFT JOIN stores USING (store_id)
+            LEFT JOIN city_night_store_counts
+              ON city_night_store_counts.city = order_base.city
             LEFT JOIN store_night_order_counts
               ON store_night_order_counts.store_id = order_base.store_id
              AND store_night_order_counts.night_date =
@@ -191,10 +211,16 @@ def main() -> None:
             WHERE rider_cost IS NULL
                OR packaging IS NULL
                OR night_store_cost IS NULL
+               OR discount IS NULL
+               OR delivery_fee IS NULL
+               OR night_enabled IS NULL
+               OR night_enabled_store_count IS NULL
             """
         ).fetchone()[0]
         if missing_costs:
-            raise ValueError(f"{missing_costs} orders have missing cost inputs.")
+            raise ValueError(
+                f"{missing_costs} orders have missing cost or scenario inputs."
+            )
 
         incorrect_store_nights = connection.execute(
             """
@@ -226,13 +252,18 @@ def main() -> None:
                 experiment_group,
                 customer_id,
                 gmv,
+                discount,
+                delivery_fee,
                 net_revenue,
                 rider_cost,
                 packaging,
                 night_store_cost,
                 margin,
                 on_time,
-                assigned_user_count
+                assigned_user_count,
+                order_date,
+                night_enabled,
+                night_enabled_store_count
             FROM dashboard_rows
             """
         )

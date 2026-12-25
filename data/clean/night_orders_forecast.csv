@@ -1,0 +1,17 @@
+city,forecast_week,week_start,forecast_night_orders
+Bengaluru,9,2026-11-23,1211.0
+Bengaluru,10,2026-11-30,1211.0
+Bengaluru,11,2026-12-07,1211.0
+Bengaluru,12,2026-12-14,1211.0
+Gurugram,9,2026-11-23,641.75
+Gurugram,10,2026-11-30,641.75
+Gurugram,11,2026-12-07,641.75
+Gurugram,12,2026-12-14,641.75
+Hyderabad,9,2026-11-23,612.75
+Hyderabad,10,2026-11-30,612.75
+Hyderabad,11,2026-12-07,612.75
+Hyderabad,12,2026-12-14,612.75
+Mumbai,9,2026-11-23,1104.5
+Mumbai,10,2026-11-30,1104.5
+Mumbai,11,2026-12-07,1104.5
+Mumbai,12,2026-12-14,1104.5
