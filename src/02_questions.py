@@ -145,8 +145,8 @@ QUERIES = [
         ORDER BY period
         """,
     ),
-    # Q7: Average night contribution margin per city using the same cost model
-    # as Q6, and choose the city with the lowest margin.
+    # Q7: Allocate each city's night-enabled store costs across that city's
+    # night orders and show the contribution margin for all cities.
     (
         "Q7. Which city has the most negative contribution margin per night order?",
         """
@@ -161,34 +161,52 @@ QUERIES = [
             WHERE orders.created_at_ist >= TIMESTAMP '2026-09-28 00:00:00'
               AND extract(hour FROM orders.created_at_ist) < 4
         ),
-        night_store_cost_per_order AS (
+        night_orders_per_city AS (
             SELECT
+                city,
+                count(*) AS night_order_count
+            FROM launch_night_orders
+            GROUP BY city
+        ),
+        night_enabled_stores_per_city AS (
+            SELECT
+                city,
+                count(*) FILTER (WHERE night_enabled) AS store_count
+            FROM stores
+            GROUP BY city
+        ),
+        night_store_cost_per_city AS (
+            SELECT
+                night_orders_per_city.city,
                 cost_sheet.night_store_cost_per_store_per_night_inr
-                * (SELECT count(*) FROM stores WHERE night_enabled)
-                * date_diff(
-                    'day',
-                    DATE '2026-09-28',
-                    (SELECT max(created_at_ist::DATE) + 1 FROM clean_orders)
-                )
-                / nullif((SELECT count(*) FROM launch_night_orders), 0) AS amount
-            FROM cost_sheet
+                    * night_enabled_stores_per_city.store_count
+                    * 56
+                    / nullif(night_orders_per_city.night_order_count, 0)
+                    AS amount
+            FROM night_orders_per_city
+            JOIN night_enabled_stores_per_city USING (city)
+            CROSS JOIN cost_sheet
         )
         SELECT
             launch_night_orders.city,
+            round(night_store_cost_per_city.amount, 2)
+                AS night_store_cost_per_night_order,
             round(avg(
                 cost_sheet.gross_margin_on_goods
                     * (launch_night_orders.gmv - launch_night_orders.discount)
                 + launch_night_orders.delivery_fee
                 - launch_night_orders.rider_cost_per_order
                 - cost_sheet.packaging_cost_per_order
-                - night_store_cost_per_order.amount
+                - night_store_cost_per_city.amount
             ), 2) AS contribution_margin_per_night_order
         FROM launch_night_orders
         CROSS JOIN cost_sheet
-        CROSS JOIN night_store_cost_per_order
-        GROUP BY launch_night_orders.city
+        JOIN night_store_cost_per_city
+          ON night_store_cost_per_city.city = launch_night_orders.city
+        GROUP BY
+            launch_night_orders.city,
+            night_store_cost_per_city.amount
         ORDER BY contribution_margin_per_night_order
-        LIMIT 1
         """,
     ),
     # Q8: Divide repeat night customers by customers with at least one night order.
@@ -277,10 +295,10 @@ QUERIES = [
         SELECT
             round(max(night_orders_per_assigned_user) FILTER (
                 WHERE experiment_group = 'free_delivery'
-            ), 4) AS free_delivery_orders_per_user,
+            ), 3) AS free_delivery_orders_per_user,
             round(max(night_orders_per_assigned_user) FILTER (
                 WHERE experiment_group = 'control'
-            ), 4) AS control_orders_per_user,
+            ), 3) AS control_orders_per_user,
             round(
                 100.0 * (
                     max(night_orders_per_assigned_user) FILTER (
@@ -289,7 +307,7 @@ QUERIES = [
                         WHERE experiment_group = 'control'
                     ), 0) - 1
                 ),
-                2
+                3
             ) AS lift_percent
         FROM group_rates
         """,
@@ -297,18 +315,20 @@ QUERIES = [
 ]
 
 
-def format_value(value: object) -> str:
+def format_value(value: object, decimal_places: int = 2) -> str:
     if isinstance(value, float):
-        return f"{value:,.2f}"
+        return f"{value:,.{decimal_places}f}"
     if isinstance(value, int):
         return f"{value:,}"
     return str(value)
 
 
-def format_result(columns: list[str], rows: list[tuple]) -> str:
+def format_result(
+    columns: list[str], rows: list[tuple], decimal_places: int = 2
+) -> str:
     return "; ".join(
         ", ".join(
-            f"{column}={format_value(value)}"
+            f"{column}={format_value(value, decimal_places)}"
             for column, value in zip(columns, row)
         )
         for row in rows
@@ -376,7 +396,11 @@ def main() -> None:
                     f"{escape(refund_adjusted_note, quote=False)}</em>"
                 )
             else:
-                answer = format_result(columns, rows)
+                answer = format_result(
+                    columns,
+                    rows,
+                    decimal_places=3 if question.startswith("Q12.") else 2,
+                )
                 answer_cell = escape(answer, quote=False)
             print(f"{question.split('.', 1)[0]}: {answer}")
             if question.startswith("Q6."):
