@@ -12,6 +12,15 @@ ROOT = Path(__file__).resolve().parent
 DASHBOARD_DATA = ROOT / "data" / "clean" / "dashboard.parquet"
 DAY_ORDERS_RESULT = ROOT / "data" / "clean" / "day_orders_result.csv"
 FORECAST_DATA = ROOT / "data" / "clean" / "night_orders_forecast.csv"
+REPORT_FILES = {
+    "CFO memo": ROOT / "reports" / "memo.md",
+    "Data quality": ROOT / "reports" / "data_quality.md",
+    "Unit economics": ROOT / "reports" / "economics.md",
+    "12 questions": ROOT / "reports" / "answers.md",
+    "Experiment": ROOT / "reports" / "experiment.md",
+    "AI judgment": ROOT / "reports" / "ai_judgment.md",
+}
+NOVELTY_CHART = ROOT / "reports" / "novelty.png"
 HOUR_BANDS = ["00-04", "04-12", "12-17", "17-22", "22-24"]
 GROUP_FREE = "free_delivery"
 GROUP_CONTROL = "control"
@@ -867,6 +876,7 @@ with st.sidebar:
         "Experiment": "↗  Experiment",
         "Forecast": "◷  Forecast",
         "Fix the nights": "◒  Fix the nights",
+        "Report": "▥  Report",
     }
     selected_page = st.radio(
         "Navigation",
@@ -1002,128 +1012,129 @@ else:
     else:
         night_outcome_text = "night contribution is at break-even"
 
-st.markdown(
-    f"""
-    <section class="hero-banner">
-      <div class="hero-copy">
-        <div class="hero-eyebrow">Night operations · India</div>
-        <h2 class="{hero_title_class}">{hero_title}</h2>
-        <p class="hero-subtitle">{hero_subtitle}</p>
-      </div>
-      <svg class="hero-sky" viewBox="0 0 180 160" aria-hidden="true">
-        <g class="hero-moon">
-          <path d="M111 29c-5 19 8 37 28 40-7 8-17 13-29 11-18-3-30-20-27-38 2-11 9-20 19-25 3-1 6 5 9 12Z"
-            fill="#FF7A45" opacity=".95"/>
-          <path d="M97 38c-4 16 7 31 23 34-6 6-14 9-23 8-15-2-25-16-23-31 1-9 7-16 15-20 3-1 6 4 8 9Z"
-            fill="#F4F2FF"/>
-        </g>
-        <path class="hero-star" d="m48 37 3 8 8 3-8 3-3 8-3-8-8-3 8-3 3-8Z" fill="#22C1DC"/>
-        <path class="hero-star" d="m145 91 2.5 6 6 2.5-6 2.5-2.5 6-2.5-6-6-2.5 6-2.5 2.5-6Z" fill="#FF7A45"/>
-        <circle class="hero-star" cx="62" cy="112" r="3" fill="#B6A7FF"/>
-        <circle cx="143" cy="31" r="2" fill="#F4F2FF" opacity=".8"/>
-        <circle cx="34" cy="82" r="2" fill="#F4F2FF" opacity=".65"/>
-        <path d="M26 135c29-18 57-19 87-3 18 10 31 11 46 5" fill="none"
-          stroke="#7C5CFC" stroke-width="1.5" opacity=".55"/>
-      </svg>
-    </section>
-    """,
-    unsafe_allow_html=True,
-)
-hero_columns = st.columns(3)
-if selected_night_orders.empty:
-    total_margin_label = "Total night loss / profit"
-else:
-    if night_margin_total < 0:
-        total_margin_label = "Total night loss"
-    elif night_margin_total > 0:
-        total_margin_label = "Total night profit"
-    else:
-        total_margin_label = "Total night break-even"
-hero_card(
-    hero_columns[0],
-    "Night margin / order",
-    format_rupees(night_margin_per_order) if night_margin_per_order is not None else "N/A",
-    "Average contribution after night store cost",
-    is_loss=night_margin_per_order is not None and night_margin_per_order < 0,
-)
-hero_card(
-    hero_columns[1],
-    total_margin_label,
-    format_rupees(abs(night_margin_total)) if not selected_night_orders.empty else "N/A",
-    f"{format_count(len(selected_night_orders))} selected night orders",
-    is_loss=night_margin_total < 0,
-)
-hero_card(
-    hero_columns[2],
-    "Orders needed to break even",
-    format_count(int(round(break_even_orders))) if break_even_orders is not None else "N/A",
-    (
-        f"Actual {format_count(len(selected_night_orders))} / Needed "
-        f"{format_count(int(round(break_even_orders)))}"
-        if break_even_orders is not None
-        else "Pre-store margin must be positive"
-    ),
-)
-if break_even_orders is not None:
-    gauge_max = max(float(break_even_orders), float(len(selected_night_orders)), 1.0)
-    break_even_gauge = go.Figure(
-        go.Indicator(
-            mode="gauge",
-            value=float(len(selected_night_orders)),
-            gauge={
-                "axis": {
-                    "range": [0, gauge_max],
-                    "tickformat": ",.0f",
-                    "tickfont": {"color": MUTED_COLOR, "size": 10},
-                },
-                "bar": {"color": VIOLET_COLOR, "thickness": 0.52},
-                "bgcolor": "#F1EFF8",
-                "borderwidth": 0,
-                "steps": [
-                    {
-                        "range": [
-                            0,
-                            min(float(len(selected_night_orders)), gauge_max),
-                        ],
-                        "color": "#D9F5F5",
-                    },
-                    {
-                        "range": [
-                            min(float(len(selected_night_orders)), gauge_max),
-                            gauge_max,
-                        ],
-                        "color": "#F2EFFC",
-                    },
-                ],
-                "threshold": {
-                    "line": {"color": ORANGE_COLOR, "width": 3},
-                    "thickness": 0.8,
-                    "value": float(break_even_orders),
-                },
-            },
-        )
-    )
-    break_even_gauge.update_layout(
-        height=100,
-        margin={"l": 24, "r": 24, "t": 5, "b": 8},
-        paper_bgcolor="#FFFFFF",
-    )
+if selected_page != "Report":
     st.markdown(
-        '<p class="gauge-label">Night orders progress to break-even</p>',
+        f"""
+        <section class="hero-banner">
+          <div class="hero-copy">
+            <div class="hero-eyebrow">Night operations · India</div>
+            <h2 class="{hero_title_class}">{hero_title}</h2>
+            <p class="hero-subtitle">{hero_subtitle}</p>
+          </div>
+          <svg class="hero-sky" viewBox="0 0 180 160" aria-hidden="true">
+            <g class="hero-moon">
+              <path d="M111 29c-5 19 8 37 28 40-7 8-17 13-29 11-18-3-30-20-27-38 2-11 9-20 19-25 3-1 6 5 9 12Z"
+                fill="#FF7A45" opacity=".95"/>
+              <path d="M97 38c-4 16 7 31 23 34-6 6-14 9-23 8-15-2-25-16-23-31 1-9 7-16 15-20 3-1 6 4 8 9Z"
+                fill="#F4F2FF"/>
+            </g>
+            <path class="hero-star" d="m48 37 3 8 8 3-8 3-3 8-3-8-8-3 8-3 3-8Z" fill="#22C1DC"/>
+            <path class="hero-star" d="m145 91 2.5 6 6 2.5-6 2.5-2.5 6-2.5-6-6-2.5 6-2.5 2.5-6Z" fill="#FF7A45"/>
+            <circle class="hero-star" cx="62" cy="112" r="3" fill="#B6A7FF"/>
+            <circle cx="143" cy="31" r="2" fill="#F4F2FF" opacity=".8"/>
+            <circle cx="34" cy="82" r="2" fill="#F4F2FF" opacity=".65"/>
+            <path d="M26 135c29-18 57-19 87-3 18 10 31 11 46 5" fill="none"
+              stroke="#7C5CFC" stroke-width="1.5" opacity=".55"/>
+          </svg>
+        </section>
+        """,
         unsafe_allow_html=True,
     )
-    st.plotly_chart(
-        break_even_gauge,
-        width="stretch",
-        config=PLOTLY_CONFIG,
-        key="break-even-progress",
+    hero_columns = st.columns(3)
+    if selected_night_orders.empty:
+        total_margin_label = "Total night loss / profit"
+    else:
+        if night_margin_total < 0:
+            total_margin_label = "Total night loss"
+        elif night_margin_total > 0:
+            total_margin_label = "Total night profit"
+        else:
+            total_margin_label = "Total night break-even"
+    hero_card(
+        hero_columns[0],
+        "Night margin / order",
+        format_rupees(night_margin_per_order) if night_margin_per_order is not None else "N/A",
+        "Average contribution after night store cost",
+        is_loss=night_margin_per_order is not None and night_margin_per_order < 0,
     )
+    hero_card(
+        hero_columns[1],
+        total_margin_label,
+        format_rupees(abs(night_margin_total)) if not selected_night_orders.empty else "N/A",
+        f"{format_count(len(selected_night_orders))} selected night orders",
+        is_loss=night_margin_total < 0,
+    )
+    hero_card(
+        hero_columns[2],
+        "Orders needed to break even",
+        format_count(int(round(break_even_orders))) if break_even_orders is not None else "N/A",
+        (
+            f"Actual {format_count(len(selected_night_orders))} / Needed "
+            f"{format_count(int(round(break_even_orders)))}"
+            if break_even_orders is not None
+            else "Pre-store margin must be positive"
+        ),
+    )
+    if break_even_orders is not None:
+        gauge_max = max(float(break_even_orders), float(len(selected_night_orders)), 1.0)
+        break_even_gauge = go.Figure(
+            go.Indicator(
+                mode="gauge",
+                value=float(len(selected_night_orders)),
+                gauge={
+                    "axis": {
+                        "range": [0, gauge_max],
+                        "tickformat": ",.0f",
+                        "tickfont": {"color": MUTED_COLOR, "size": 10},
+                    },
+                    "bar": {"color": VIOLET_COLOR, "thickness": 0.52},
+                    "bgcolor": "#F1EFF8",
+                    "borderwidth": 0,
+                    "steps": [
+                        {
+                            "range": [
+                                0,
+                                min(float(len(selected_night_orders)), gauge_max),
+                            ],
+                            "color": "#D9F5F5",
+                        },
+                        {
+                            "range": [
+                                min(float(len(selected_night_orders)), gauge_max),
+                                gauge_max,
+                            ],
+                            "color": "#F2EFFC",
+                        },
+                    ],
+                    "threshold": {
+                        "line": {"color": ORANGE_COLOR, "width": 3},
+                        "thickness": 0.8,
+                        "value": float(break_even_orders),
+                    },
+                },
+            )
+        )
+        break_even_gauge.update_layout(
+            height=100,
+            margin={"l": 24, "r": 24, "t": 5, "b": 8},
+            paper_bgcolor="#FFFFFF",
+        )
+        st.markdown(
+            '<p class="gauge-label">Night orders progress to break-even</p>',
+            unsafe_allow_html=True,
+        )
+        st.plotly_chart(
+            break_even_gauge,
+            width="stretch",
+            config=PLOTLY_CONFIG,
+            key="break-even-progress",
+        )
 
-if len(selected_groups) == 1:
-    st.info(
-        "Night store cost is shared across both groups, so single-group margin "
-        "and break-even are partial."
-    )
+    if len(selected_groups) == 1:
+        st.info(
+            "Night store cost is shared across both groups, so single-group margin "
+            "and break-even are partial."
+        )
 
 def render_day_order_result() -> None:
     st.markdown("#### Day orders by night-user segment")
@@ -1974,6 +1985,44 @@ def render_experiment() -> None:
                 )
         st.caption(experiment_takeaway)
 
+def render_report() -> None:
+    st.subheader("Report")
+    tab_labels = [
+        "CFO memo",
+        "Data quality",
+        "Unit economics",
+        "12 questions",
+        "Experiment",
+        "AI judgment",
+    ]
+    tabs = st.tabs(tab_labels)
+
+    for tab, label in zip(tabs, tab_labels):
+        with tab:
+            report_file = REPORT_FILES[label]
+            if not report_file.exists():
+                st.error(f"Report file is missing: {report_file}")
+                continue
+
+            try:
+                report_text = report_file.read_text(encoding="utf-8")
+            except UnicodeDecodeError as error:
+                st.error(f"{report_file.name} is not valid UTF-8: {error}")
+                continue
+
+            if label == "Experiment":
+                report_text = report_text.replace(
+                    "\n![Weekly night orders per assigned user](novelty.png)\n",
+                    "\n",
+                )
+            st.markdown(report_text, unsafe_allow_html=True)
+            if label == "Experiment" and NOVELTY_CHART.exists():
+                st.image(
+                    NOVELTY_CHART,
+                    caption="Weekly night orders per assigned user",
+                    width="stretch",
+                )
+
 def render_fix_nights() -> None:
     st.subheader("City-level night scenarios")
     st.caption(
@@ -2242,5 +2291,7 @@ elif selected_page == "Experiment":
     render_experiment()
 elif selected_page == "Forecast":
     render_forecast()
+elif selected_page == "Report":
+    render_report()
 else:
     render_fix_nights()
