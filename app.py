@@ -1119,6 +1119,12 @@ if break_even_orders is not None:
         key="break-even-progress",
     )
 
+if len(selected_groups) == 1:
+    st.info(
+        "Night store cost is shared across both groups, so single-group margin "
+        "and break-even are partial."
+    )
+
 def render_day_order_result() -> None:
     st.markdown("#### Day orders by night-user segment")
     if not DAY_ORDERS_RESULT.exists():
@@ -1195,7 +1201,6 @@ def render_day_order_result() -> None:
 
 def render_overview() -> None:
     st.subheader("Selected performance")
-    render_day_order_result()
     if filtered.empty:
         st.info("No delivered orders match the selected filters.")
     else:
@@ -1613,6 +1618,7 @@ def render_overview() -> None:
                 st.info("No stores match this city and the current filters.")
         else:
             st.info("No cities match the current filters.")
+    render_day_order_result()
 
 def render_forecast() -> None:
     st.subheader("Four-week night-order forecast by city")

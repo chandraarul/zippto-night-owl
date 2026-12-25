@@ -1,4 +1,3 @@
-https://zippto-night-owl-deploy.streamlit.app/
 # Zippto Night Owl
 
 ## Problem and decision
@@ -7,7 +6,7 @@ This analysis evaluates the night-delivery pilot and its free-delivery waiver: w
 
 **Decision from the CFO memo in [`reports/report.pdf`](reports/report.pdf):** end the night fee waiver now. Keep night delivery in Bengaluru and Mumbai. In Gurugram and Hyderabad, trial two night stores instead of four.
 
-**Dashboard:** _Deployment link to be added._
+**Dashboard:** [Live dashboard](https://zippto-night-owl-deploy.streamlit.app/)
 
 ## Run the project
 
@@ -65,7 +64,7 @@ reports/
   report.pdf                   CFO memo and final report
 ```
 
-Generated Parquet files are produced by the pipeline and need not be committed for a fresh run.
+Generated Parquet files are produced by the pipeline and need not be committed for a fresh run. `data/clean/dashboard.parquet`, `data/clean/day_orders_result.csv`, and `data/clean/night_orders_forecast.csv` must stay committed for deployment.
 
 ## M1–M7 locations
 
