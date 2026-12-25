@@ -19,9 +19,9 @@ GROUP_LABELS = {
     "Unassigned": "Not assigned",
 }
 GROUP_COLORS = {
-    "Free delivery": "#0F766E",
-    "Control": "#607775",
-    "Not assigned": "#A9B6B4",
+    "Free delivery": "#7C5CFC",
+    "Control": "#22C1DC",
+    "Not assigned": "#A9A5B8",
 }
 HOUR_LABELS = {
     "00-04": "Night 00-04",
@@ -33,10 +33,14 @@ HOUR_LABELS = {
 WEEK_ONE_START = date(2026, 8, 3)
 LAUNCH_DATE = date(2026, 9, 28)
 NIGHTS_SINCE_LAUNCH = 56
-LOSS_COLOR = "#B42318"
-TEAL_COLOR = "#0F766E"
-INK_COLOR = "#18312F"
-MUTED_COLOR = "#627571"
+LOSS_COLOR = "#F45B69"
+TEAL_COLOR = "#22C1DC"
+ORANGE_COLOR = "#FF7A45"
+VIOLET_COLOR = "#7C5CFC"
+NAVY_COLOR = "#111329"
+INDIGO_COLOR = "#282754"
+INK_COLOR = "#24243A"
+MUTED_COLOR = "#73748A"
 PLOTLY_CONFIG = {"displayModeBar": False, "displaylogo": False, "responsive": True}
 
 
@@ -91,7 +95,7 @@ def format_percent(value: float) -> str:
 
 def format_week_label(week: int) -> str:
     week_start = WEEK_ONE_START + timedelta(days=(int(week) - 1) * 7)
-    return f"Week of {week_start.day} {week_start.strftime('%b')}"
+    return f"{week_start.day} {week_start.strftime('%b')}"
 
 
 def repeat_rate(frame: pd.DataFrame) -> float:
@@ -105,6 +109,7 @@ def metric_card(
     column,
     label: str,
     value: str,
+    icon: str,
     is_loss: bool = False,
     night_value: str = "N/A",
     day_value: str = "N/A",
@@ -114,12 +119,15 @@ def metric_card(
     column.markdown(
         f"""
         <div class="metric-card">
-          <div class="metric-label">{label}</div>
+          <div class="metric-heading">
+            <span class="metric-icon">{icon}</span>
+            <div class="metric-label">{label}</div>
+          </div>
           <div class="metric-value" style="color: {value_color}">{value}</div>
           <div class="metric-comparison">
-            <div><span>Night</span><strong>{night_value}</strong></div>
-            <div><span>Day</span><strong>{day_value}</strong></div>
-            <div><span>Difference</span><strong>{difference}</strong></div>
+            <span class="compare-chip"><span>Night</span><strong>{night_value}</strong></span>
+            <span class="compare-chip"><span>Day</span><strong>{day_value}</strong></span>
+            <div class="compare-difference">Difference <strong>{difference}</strong></div>
           </div>
         </div>
         """,
@@ -166,17 +174,30 @@ def style_plot(fig: go.Figure, height: int = 320) -> go.Figure:
         height=height,
         paper_bgcolor="#FFFFFF",
         plot_bgcolor="#FFFFFF",
-        font={"color": INK_COLOR, "family": "Arial, sans-serif"},
-        margin={"l": 12, "r": 18, "t": 54, "b": 12},
-        hoverlabel={"bgcolor": INK_COLOR, "font_color": "#FFFFFF"},
+        font={"color": INK_COLOR, "family": "Inter, sans-serif"},
+        margin={"l": 16, "r": 18, "t": 108, "b": 30},
+        hoverlabel={
+            "bgcolor": NAVY_COLOR,
+            "bordercolor": VIOLET_COLOR,
+            "font": {"color": "#FFFFFF", "family": "Inter, sans-serif", "size": 12},
+        },
         transition={"duration": 450, "easing": "cubic-in-out"},
-        legend={"orientation": "h", "yanchor": "bottom", "y": 1.02, "x": 0},
+        title={"x": 0.02, "y": 0.99, "font": {"size": 17, "color": INK_COLOR}},
+        legend={
+            "orientation": "h",
+            "yanchor": "bottom",
+            "y": 0.91,
+            "x": 0,
+            "font": {"size": 11},
+        },
     )
     fig.update_xaxes(
         tickangle=0,
         showgrid=False,
         linecolor="#DCE5E3",
         automargin=True,
+        tickfont={"size": 10},
+        ticklabelstandoff=5,
     )
     fig.update_yaxes(
         gridcolor="#E9EEEC",
@@ -217,11 +238,23 @@ def make_line_chart(
     )
     fig.update_traces(
         marker={"size": 7},
+        line={"shape": "spline", "width": 2.5},
+        fill="tozeroy",
         hovertemplate=(
             "<b>%{fullData.name}</b><br>Week: %{x}<br>"
             f"{y_title}: %{{y:,.2f}}<extra></extra>"
         ),
     )
+    for trace in fig.data:
+        gradient_color = {
+            "Free delivery": "rgba(124,92,252,0.24)",
+            "Control": "rgba(34,193,220,0.24)",
+            "Not assigned": "rgba(169,165,184,0.2)",
+        }.get(trace.name, "rgba(124,92,252,0.22)")
+        trace.fillgradient = {
+            "type": "vertical",
+            "colorscale": [[0, "rgba(255,255,255,0)"], [1, gradient_color]],
+        }
     fig.update_yaxes(title=y_title, tickformat=",.0f")
     return style_plot(fig, height=320)
 
@@ -265,10 +298,19 @@ def make_margin_chart(
             "<br>Orders: %{customdata[0]:,.0f}<extra></extra>"
         ),
     )
-    fig.update_layout(showlegend=False)
+    fig.update_layout(
+        showlegend=False,
+        bargap=0.42,
+        barcornerradius=6,
+        margin={"l": 16, "r": 20, "t": 78, "b": 38},
+    )
     fig.update_yaxes(title="Margin per order (INR)", tickformat=",.0f")
     fig.add_hline(y=0, line_color="#A9B6B4", line_width=1)
-    return style_plot(fig, height=350)
+    fig = style_plot(fig, height=350)
+    if x_column == "hour_band_label":
+        fig.update_layout(margin={"l": 16, "r": 20, "t": 78, "b": 85})
+        fig.update_xaxes(tickangle=-45)
+    return fig
 
 
 def make_heatmap_chart(frame: pd.DataFrame) -> go.Figure:
@@ -328,139 +370,348 @@ st.set_page_config(
 )
 st.markdown(
     """
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@500;600;700;800&display=swap" rel="stylesheet">
     <style>
     .stApp {
-        background: #FFFFFF;
-        color: #18312F;
+        background: #F3F2F8;
+        color: #24243A;
+        font-family: "Inter", sans-serif !important;
     }
-    [data-testid="stSidebar"] {
-        background: #FFFFFF;
-        border-right: 1px solid #DCE5E3;
+    [data-testid="stSidebar"] > div:first-child {
+        background: linear-gradient(165deg, #111329 0%, #1C1B42 55%, #302665 100%);
+        border-right: 1px solid #35325F;
     }
     .block-container {
-        max-width: 1440px;
-        padding-top: 1.8rem;
+        max-width: 1500px;
+        padding-top: 1.2rem;
         padding-bottom: 2rem;
     }
+    h1, h2, h3, h4 {
+        color: #24243A !important;
+        font-family: "Poppins", sans-serif !important;
+        letter-spacing: -0.02em;
+    }
+    p, label, button, input, [data-testid="stMarkdownContainer"] {
+        font-family: "Inter", sans-serif !important;
+    }
+    [data-testid="stSidebar"] h1,
+    [data-testid="stSidebar"] h2,
+    [data-testid="stSidebar"] h3,
+    [data-testid="stSidebar"] p,
+    [data-testid="stSidebar"] label,
+    [data-testid="stSidebar"] span,
+    [data-testid="stSidebar"] div {
+        color: #F7F5FF;
+    }
+    [data-testid="stSidebar"] [data-testid="stPopoverBody"] {
+        background: #252447;
+        border: 1px solid #4B4678;
+        color: #F7F5FF;
+    }
+    [data-testid="stSidebar"] [data-testid="stPopoverBody"] input,
+    [data-testid="stSidebar"] [data-testid="stPopoverBody"] [role="listbox"],
+    [data-testid="stSidebar"] [data-testid="stPopoverBody"] [role="option"] {
+        background: #191A35;
+        color: #FFFFFF;
+    }
+    [data-testid="stSidebar"] [data-testid="stPopoverButton"],
+    [data-testid="stSidebar"] .st-key-reset_filters_button [data-testid="stBaseButton-secondary"] {
+        min-height: 2.5rem;
+        background: rgba(255, 255, 255, 0.08) !important;
+        border: 1px solid rgba(224, 219, 255, 0.24) !important;
+        color: #FFFFFF !important;
+    }
+    [data-testid="stSidebar"] [data-testid="stPopoverButton"] *,
+    [data-testid="stSidebar"] .st-key-reset_filters_button [data-testid="stBaseButton-secondary"] * {
+        color: #FFFFFF !important;
+    }
+    [data-testid="stSidebar"] [data-testid="stPopoverButton"]:hover,
+    [data-testid="stSidebar"] [data-testid="stPopoverButton"]:focus,
+    [data-testid="stSidebar"] [data-testid="stPopoverButton"]:focus-visible,
+    [data-testid="stSidebar"] [data-testid="stPopoverButton"]:active,
+    [data-testid="stSidebar"] [data-testid="stPopoverButton"][aria-expanded="true"],
+    [data-testid="stSidebar"] .st-key-reset_filters_button [data-testid="stBaseButton-secondary"]:hover,
+    [data-testid="stSidebar"] .st-key-reset_filters_button [data-testid="stBaseButton-secondary"]:focus,
+    [data-testid="stSidebar"] .st-key-reset_filters_button [data-testid="stBaseButton-secondary"]:focus-visible,
+    [data-testid="stSidebar"] .st-key-reset_filters_button [data-testid="stBaseButton-secondary"]:active {
+        border-color: #22C1DC !important;
+        background: rgba(255, 255, 255, 0.14) !important;
+        color: #FFFFFF !important;
+    }
+    [data-testid="stSidebar"] .st-key-page-navigation [role="radiogroup"] {
+        gap: 5px;
+    }
+    [data-testid="stSidebar"] .st-key-page-navigation [role="radiogroup"] label {
+        min-height: 2.5rem;
+        padding: 0.55rem 0.75rem;
+        border-radius: 8px;
+        color: #DDD9F5;
+        transition: background 160ms ease, color 160ms ease;
+    }
+    [data-testid="stSidebar"] .st-key-page-navigation [role="radiogroup"] label:has(input:checked) {
+        background: rgba(124, 92, 252, 0.28);
+        color: #FFFFFF;
+    }
+    [data-testid="stSidebar"] .st-key-page-navigation [role="radiogroup"] label:hover {
+        background: rgba(255, 255, 255, 0.09);
+        color: #FFFFFF;
+    }
+    .owl-brand {
+        display: flex;
+        align-items: center;
+        gap: 0.7rem;
+        margin: 0.15rem 0 1.1rem;
+        font-family: "Poppins", sans-serif;
+        font-size: 1.15rem;
+        font-weight: 700;
+        letter-spacing: 0.01em;
+    }
+    .owl-brand svg {
+        width: 40px;
+        height: 40px;
+        flex: none;
+    }
+    .sidebar-section-label {
+        margin: 1rem 0 0.4rem;
+        color: #AAA6CB !important;
+        font-size: 0.68rem;
+        font-weight: 700;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+    }
+    .hero-banner {
+        position: relative;
+        display: flex;
+        min-height: 176px;
+        align-items: center;
+        justify-content: space-between;
+        overflow: hidden;
+        margin: 0.4rem 0 1.25rem;
+        padding: 1.5rem 2rem;
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        border-radius: 18px;
+        background: linear-gradient(115deg, #111329 0%, #25234E 56%, #392A72 100%);
+        box-shadow: 0 12px 28px rgba(27, 25, 66, 0.17);
+        animation: fade-in 420ms ease-out both;
+    }
+    .hero-copy { position: relative; z-index: 1; max-width: 78%; }
+    .hero-eyebrow {
+        margin-bottom: 0.35rem;
+        color: #AFA9DE;
+        font-size: 0.72rem;
+        font-weight: 700;
+        letter-spacing: 0.13em;
+        text-transform: uppercase;
+    }
+    .hero-title {
+        margin: 0;
+        color: #FFFFFF !important;
+        font-family: "Poppins", sans-serif !important;
+        font-size: clamp(1.55rem, 2.8vw, 2.25rem);
+        font-weight: 700;
+        letter-spacing: -0.03em;
+        line-height: 1.2;
+    }
+    .hero-title-loss { color: #FF8B91 !important; }
+    .hero-subtitle {
+        margin: 0.55rem 0 0;
+        color: #D5D2E9;
+        font-size: 0.92rem;
+    }
+    .hero-sky {
+        position: absolute;
+        top: 8px;
+        right: 28px;
+        width: 178px;
+        height: 156px;
+        opacity: 0.92;
+    }
+    .hero-moon { animation: moon-float 7s ease-in-out infinite; transform-origin: 50% 50%; }
+    .hero-star { animation: star-glow 3.8s ease-in-out infinite; transform-origin: center; }
+    .hero-star:nth-of-type(2) { animation-delay: 0.8s; }
+    .hero-star:nth-of-type(3) { animation-delay: 1.4s; }
     .metric-card {
         min-height: 164px;
         padding: 15px 16px;
-        border: 1px solid #DCE5E3;
-        border-top: 3px solid #0F766E;
-        border-radius: 8px;
+        border: 1px solid #E6E3EF;
+        border-radius: 13px;
         background: #FFFFFF;
-        box-shadow: 0 2px 8px rgba(24, 49, 47, 0.06);
-        animation: fade-in 260ms ease-out both;
+        box-shadow: 0 3px 12px rgba(43, 37, 80, 0.055);
+        animation: fade-in 360ms ease-out both;
         transition: transform 160ms ease, box-shadow 160ms ease;
     }
     .metric-card:hover, .hero-card:hover {
-        transform: translateY(-2px);
-        box-shadow: 0 5px 14px rgba(24, 49, 47, 0.10);
+        transform: translateY(-3px);
+        box-shadow: 0 9px 22px rgba(43, 37, 80, 0.12);
+    }
+    .metric-card:nth-child(2) { animation-delay: 55ms; }
+    .metric-card:nth-child(3) { animation-delay: 110ms; }
+    .metric-heading { display: flex; align-items: center; gap: 0.65rem; }
+    .metric-icon {
+        display: inline-flex;
+        width: 34px;
+        height: 34px;
+        flex: none;
+        align-items: center;
+        justify-content: center;
+        border-radius: 50%;
+        background: linear-gradient(140deg, #FF7A45, #7C5CFC 58%, #22C1DC);
+        color: #FFFFFF;
+        font-size: 0.82rem;
+        font-weight: 700;
+        box-shadow: 0 3px 9px rgba(124, 92, 252, 0.22);
     }
     .metric-label {
-        color: #627571;
-        font-size: 0.78rem;
+        color: #73748A;
+        font-size: 0.73rem;
+        font-weight: 650;
         letter-spacing: 0.03em;
         text-transform: uppercase;
     }
     .metric-value {
-        margin-top: 8px;
-        font-size: 1.35rem;
-        font-weight: 650;
+        margin-top: 9px;
+        overflow: hidden;
+        font-family: "Poppins", sans-serif !important;
+        font-size: clamp(1.35rem, 1.9vw, 1.8rem);
+        font-weight: 700;
         line-height: 1.25;
+        text-overflow: clip;
+        white-space: nowrap;
     }
     .metric-comparison {
-        display: grid;
-        gap: 3px;
-        margin-top: 10px;
-        color: #627571;
-        font-size: 0.76rem;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin-top: 9px;
+        color: #73748A;
+        font-size: 0.72rem;
         line-height: 1.3;
     }
-    .metric-comparison div {
+    .compare-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        padding: 4px 7px;
+        border: 1px solid #E8E5F0;
+        border-radius: 999px;
+        background: #F8F7FB;
+    }
+    .compare-chip strong, .compare-difference strong {
+        color: #24243A;
+        font-weight: 650;
+    }
+    .compare-difference {
         display: flex;
+        width: 100%;
         justify-content: space-between;
-        gap: 8px;
-    }
-    .metric-comparison strong {
-        color: #18312F;
-        font-weight: 600;
-        text-align: right;
-    }
-    .hero-title {
-        margin: 0.2rem 0 0;
-        color: #18312F;
-        font-size: 2rem;
-        font-weight: 700;
-        letter-spacing: -0.025em;
-    }
-    .hero-title-loss {
-        color: #B42318;
-    }
-    .hero-subtitle {
-        margin: 0.35rem 0 1rem;
-        color: #627571;
+        padding: 1px 2px 0;
+        color: #73748A;
     }
     .hero-card {
-        min-height: 146px;
-        padding: 18px 20px;
-        border: 1px solid #DCE5E3;
-        border-left: 4px solid #0F766E;
-        border-radius: 8px;
+        min-height: 140px;
+        padding: 17px 18px;
+        border: 1px solid #E6E3EF;
+        border-top: 3px solid #7C5CFC;
+        border-radius: 13px;
         background: #FFFFFF;
-        box-shadow: 0 2px 8px rgba(24, 49, 47, 0.06);
-        animation: fade-in 320ms ease-out both;
+        box-shadow: 0 3px 12px rgba(43, 37, 80, 0.055);
+        animation: fade-in 360ms ease-out both;
         transition: transform 160ms ease, box-shadow 160ms ease;
     }
     .hero-label {
-        color: #627571;
-        font-size: 0.78rem;
+        color: #73748A;
+        font-size: 0.72rem;
+        font-weight: 650;
         letter-spacing: 0.03em;
         text-transform: uppercase;
     }
     .hero-value {
         margin-top: 10px;
-        font-size: 1.8rem;
+        overflow: hidden;
+        font-family: "Poppins", sans-serif !important;
+        font-size: clamp(1.4rem, 2vw, 1.8rem);
         font-weight: 700;
         line-height: 1.2;
+        white-space: nowrap;
+        text-overflow: clip;
     }
     .hero-detail {
-        margin-top: 9px;
-        color: #627571;
-        font-size: 0.83rem;
+        margin-top: 8px;
+        color: #73748A;
+        font-size: 0.79rem;
     }
-    .verdict-banner {
-        margin: 0 0 1.1rem;
-        padding: 12px 16px;
-        border: 1px solid #DCE5E3;
-        border-left: 5px solid #0F766E;
-        background: #FFFFFF;
-        color: #18312F;
+    .gauge-label {
+        margin: 0.25rem 0 0;
+        color: #73748A;
+        font-size: 0.73rem;
+        font-weight: 650;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+    }
+    .scenario-status {
+        display: flex;
+        flex-direction: column;
+        gap: 3px;
+        margin-top: 0.85rem;
+        padding-top: 0.7rem;
+        border-top: 1px solid #E9E6F0;
+    }
+    .scenario-status span {
+        color: #73748A;
+        font-size: 0.68rem;
         font-weight: 600;
+        letter-spacing: 0.05em;
+        text-transform: uppercase;
     }
-    .verdict-loss {
-        border-left-color: #B42318;
-        color: #B42318;
+    .scenario-status strong {
+        font-family: "Poppins", sans-serif;
+        font-size: 1.15rem;
+        font-weight: 700;
+        white-space: nowrap;
+    }
+    .scenario-status small {
+        color: #73748A;
+        font-size: 0.72rem;
+    }
+    .section-heading {
+        margin-top: 1.25rem;
+        font-family: "Poppins", sans-serif;
+    }
+    [data-testid="stDataFrame"], [data-testid="stTable"] {
+        border: 1px solid #E6E3EF;
+        border-radius: 11px;
+        background: #FFFFFF;
     }
     @keyframes fade-in {
-        from { opacity: 0; transform: translateY(3px); }
+        from { opacity: 0; transform: translateY(7px); }
         to { opacity: 1; transform: translateY(0); }
     }
-    @media (prefers-reduced-motion: reduce) {
-        .metric-card, .hero-card { animation: none; transition: none; }
+    @keyframes moon-float {
+        0%, 100% { transform: translateY(0) rotate(-2deg); }
+        50% { transform: translateY(-5px) rotate(2deg); }
     }
-    h1, h2, h3, p, label {
-        color: #18312F;
+    @keyframes star-glow {
+        0%, 100% { opacity: 0.65; transform: scale(0.94); }
+        50% { opacity: 1; transform: scale(1.08); }
+    }
+    @media (prefers-reduced-motion: reduce) {
+        *, *::before, *::after {
+            animation-duration: 0.01ms !important;
+            animation-iteration-count: 1 !important;
+            scroll-behavior: auto !important;
+            transition-duration: 0.01ms !important;
+        }
+    }
+    @media (max-width: 1366px) {
+        .metric-card { padding: 13px 12px; }
+        .metric-comparison { gap: 4px; font-size: 0.68rem; }
+        .compare-chip { gap: 4px; padding: 4px 6px; }
     }
     </style>
     """,
     unsafe_allow_html=True,
-)
-
-st.title("Zippto | Night Operations")
-st.caption(
-    "Delivered-order performance across the 16-week dataset. "
-    "All timestamps use IST."
 )
 
 if not DASHBOARD_DATA.exists():
@@ -516,14 +767,22 @@ filter_defaults = {
     "filter_weeks": default_weeks,
     "filter_groups": default_groups or all_groups,
 }
-for key, value in filter_defaults.items():
-    if key not in st.session_state:
-        st.session_state[key] = value
+if "filter_reset_generation" not in st.session_state:
+    st.session_state["filter_reset_generation"] = 0
 
 
 def reset_filters() -> None:
-    for key, value in filter_defaults.items():
-        st.session_state[key] = value
+    st.session_state["filter_reset_generation"] += 1
+
+
+filter_widget_keys = {
+    key: f"{key}_{st.session_state['filter_reset_generation']}"
+    for key in filter_defaults
+}
+for key, value in filter_defaults.items():
+    widget_key = filter_widget_keys[key]
+    if widget_key not in st.session_state:
+        st.session_state[widget_key] = list(value)
 
 
 def compact_filter_label(
@@ -541,21 +800,60 @@ def compact_filter_label(
 
 
 with st.sidebar:
-    st.header("Filters")
+    st.markdown(
+        """
+        <div class="owl-brand">
+          <svg viewBox="0 0 64 64" role="img" aria-label="Night Owl">
+            <path d="M13 20 8 8l17 8M51 20l5-12-17 8" fill="none"
+              stroke="#22C1DC" stroke-width="4" stroke-linecap="round"
+              stroke-linejoin="round"/>
+            <path d="M12 29c0-12 9-20 20-20s20 8 20 20v10c0 11-9 17-20 17S12 50 12 39V29Z"
+              fill="#7C5CFC" stroke="#E9E5FF" stroke-width="2"/>
+            <path d="M14 28c5-7 12-7 18 0-2 8-6 12-9 12s-7-4-9-12Z
+                     M50 28c-5-7-12-7-18 0 2 8 6 12 9 12s7-4 9-12Z"
+              fill="#FFFFFF" stroke="#DAD4FF" stroke-width="1.5"/>
+            <circle cx="23" cy="30" r="3" fill="#111329"/>
+            <circle cx="41" cy="30" r="3" fill="#111329"/>
+            <path d="m29 40 3-3 3 3-3 3-3-3Z" fill="#FF7A45"/>
+            <path d="M20 48c4-3 8-3 12 0 4-3 8-3 12 0" fill="none"
+              stroke="#E9E5FF" stroke-width="2" stroke-linecap="round"/>
+          </svg>
+          <span>Night Owl</span>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+    page_labels = {
+        "Overview": "◉  Overview",
+        "Unit economics": "▤  Unit economics",
+        "Experiment": "↗  Experiment",
+        "Fix the nights": "◒  Fix the nights",
+    }
+    selected_page = st.radio(
+        "Navigation",
+        options=list(page_labels),
+        format_func=page_labels.get,
+        key="page-navigation",
+        label_visibility="collapsed",
+    )
+    st.markdown('<p class="sidebar-section-label">Filters</p>', unsafe_allow_html=True)
     with st.popover(
         compact_filter_label(
-            st.session_state["filter_cities"], all_cities, "city", "cities"
+            st.session_state[filter_widget_keys["filter_cities"]],
+            all_cities,
+            "city",
+            "cities",
         ),
         use_container_width=True,
     ):
         selected_cities = st.multiselect(
             "City",
             options=all_cities,
-            key="filter_cities",
+            key=filter_widget_keys["filter_cities"],
         )
     with st.popover(
         compact_filter_label(
-            st.session_state["filter_hour_bands"],
+            st.session_state[filter_widget_keys["filter_hour_bands"]],
             HOUR_BANDS,
             "hour band",
             "hour bands",
@@ -566,11 +864,14 @@ with st.sidebar:
             "Hour band",
             options=HOUR_BANDS,
             format_func=lambda band: HOUR_LABELS.get(band, band),
-            key="filter_hour_bands",
+            key=filter_widget_keys["filter_hour_bands"],
         )
     with st.popover(
         compact_filter_label(
-            st.session_state["filter_weeks"], all_weeks, "week", "weeks"
+            st.session_state[filter_widget_keys["filter_weeks"]],
+            all_weeks,
+            "week",
+            "weeks",
         ),
         use_container_width=True,
     ):
@@ -578,11 +879,14 @@ with st.sidebar:
             "Week",
             options=all_weeks,
             format_func=format_week_label,
-            key="filter_weeks",
+            key=filter_widget_keys["filter_weeks"],
         )
     with st.popover(
         compact_filter_label(
-            st.session_state["filter_groups"], all_groups, "group", "groups"
+            st.session_state[filter_widget_keys["filter_groups"]],
+            all_groups,
+            "group",
+            "groups",
         ),
         use_container_width=True,
     ):
@@ -590,7 +894,7 @@ with st.sidebar:
             "Experiment group",
             options=all_groups,
             format_func=lambda group: GROUP_LABELS.get(group, group),
-            key="filter_groups",
+            key=filter_widget_keys["filter_groups"],
         )
     st.button(
         "Reset",
@@ -660,10 +964,32 @@ else:
         night_outcome_text = "night contribution is at break-even"
 
 st.markdown(
-    f'<h2 class="{hero_title_class}">{hero_title}</h2>',
+    f"""
+    <section class="hero-banner">
+      <div class="hero-copy">
+        <div class="hero-eyebrow">Night operations · India</div>
+        <h2 class="{hero_title_class}">{hero_title}</h2>
+        <p class="hero-subtitle">{hero_subtitle}</p>
+      </div>
+      <svg class="hero-sky" viewBox="0 0 180 160" aria-hidden="true">
+        <g class="hero-moon">
+          <path d="M111 29c-5 19 8 37 28 40-7 8-17 13-29 11-18-3-30-20-27-38 2-11 9-20 19-25 3-1 6 5 9 12Z"
+            fill="#FF7A45" opacity=".95"/>
+          <path d="M97 38c-4 16 7 31 23 34-6 6-14 9-23 8-15-2-25-16-23-31 1-9 7-16 15-20 3-1 6 4 8 9Z"
+            fill="#F4F2FF"/>
+        </g>
+        <path class="hero-star" d="m48 37 3 8 8 3-8 3-3 8-3-8-8-3 8-3 3-8Z" fill="#22C1DC"/>
+        <path class="hero-star" d="m145 91 2.5 6 6 2.5-6 2.5-2.5 6-2.5-6-6-2.5 6-2.5 2.5-6Z" fill="#FF7A45"/>
+        <circle class="hero-star" cx="62" cy="112" r="3" fill="#B6A7FF"/>
+        <circle cx="143" cy="31" r="2" fill="#F4F2FF" opacity=".8"/>
+        <circle cx="34" cy="82" r="2" fill="#F4F2FF" opacity=".65"/>
+        <path d="M26 135c29-18 57-19 87-3 18 10 31 11 46 5" fill="none"
+          stroke="#7C5CFC" stroke-width="1.5" opacity=".55"/>
+      </svg>
+    </section>
+    """,
     unsafe_allow_html=True,
 )
-st.markdown(f'<p class="hero-subtitle">{hero_subtitle}</p>', unsafe_allow_html=True)
 hero_columns = st.columns(3)
 if selected_night_orders.empty:
     total_margin_label = "Total night loss / profit"
@@ -691,18 +1017,70 @@ hero_card(
 hero_card(
     hero_columns[2],
     "Orders needed to break even",
-    indian_grouping(break_even_orders) if break_even_orders is not None else "N/A",
+    format_count(int(round(break_even_orders))) if break_even_orders is not None else "N/A",
     (
-        f"Actual: {format_count(len(selected_night_orders))} night orders"
+        f"Actual {format_count(len(selected_night_orders))} / Needed "
+        f"{format_count(int(round(break_even_orders)))}"
         if break_even_orders is not None
         else "Pre-store margin must be positive"
     ),
 )
+if break_even_orders is not None:
+    gauge_max = max(float(break_even_orders), float(len(selected_night_orders)), 1.0)
+    break_even_gauge = go.Figure(
+        go.Indicator(
+            mode="gauge",
+            value=float(len(selected_night_orders)),
+            gauge={
+                "axis": {
+                    "range": [0, gauge_max],
+                    "tickformat": ",.0f",
+                    "tickfont": {"color": MUTED_COLOR, "size": 10},
+                },
+                "bar": {"color": VIOLET_COLOR, "thickness": 0.52},
+                "bgcolor": "#F1EFF8",
+                "borderwidth": 0,
+                "steps": [
+                    {
+                        "range": [
+                            0,
+                            min(float(len(selected_night_orders)), gauge_max),
+                        ],
+                        "color": "#D9F5F5",
+                    },
+                    {
+                        "range": [
+                            min(float(len(selected_night_orders)), gauge_max),
+                            gauge_max,
+                        ],
+                        "color": "#F2EFFC",
+                    },
+                ],
+                "threshold": {
+                    "line": {"color": ORANGE_COLOR, "width": 3},
+                    "thickness": 0.8,
+                    "value": float(break_even_orders),
+                },
+            },
+        )
+    )
+    break_even_gauge.update_layout(
+        height=100,
+        margin={"l": 24, "r": 24, "t": 5, "b": 8},
+        paper_bgcolor="#FFFFFF",
+    )
+    st.markdown(
+        '<p class="gauge-label">Night orders progress to break-even</p>',
+        unsafe_allow_html=True,
+    )
+    st.plotly_chart(
+        break_even_gauge,
+        width="stretch",
+        config=PLOTLY_CONFIG,
+        key="break-even-progress",
+    )
 
-tabs = st.tabs(["Overview", "Unit economics", "Experiment", "Fix the nights"])
-overview_tab, economics_tab, experiment_tab, fix_nights_tab = tabs
-
-with overview_tab:
+def render_overview() -> None:
     st.subheader("Selected performance")
     if filtered.empty:
         st.info("No delivered orders match the selected filters.")
@@ -789,29 +1167,33 @@ with overview_tab:
             format_percent,
             percent_points=True,
         )
-        metric_columns = st.columns(6)
+        metric_columns = [*st.columns(3), *st.columns(3)]
         metric_card(
             metric_columns[0],
             "Orders",
             format_count(order_count),
+            icon="#",
             **order_comparison,
         )
         metric_card(
             metric_columns[1],
             "GMV",
             format_rupees(total_gmv),
+            icon="₹",
             **gmv_comparison,
         )
         metric_card(
             metric_columns[2],
             "AOV",
             format_rupees(average_order_value),
+            icon="↗",
             **aov_comparison,
         )
         metric_card(
             metric_columns[3],
             "Margin / order",
             format_rupees(average_margin),
+            icon="±",
             is_loss=average_margin < 0,
             **margin_comparison,
         )
@@ -819,12 +1201,14 @@ with overview_tab:
             metric_columns[4],
             "Repeat rate",
             format_percent(selected_repeat_rate),
+            icon="↻",
             **repeat_comparison,
         )
         metric_card(
             metric_columns[5],
             "On-time",
             format_percent(on_time_rate),
+            icon="✓",
             **on_time_comparison,
         )
         st.caption(
@@ -1116,7 +1500,7 @@ with overview_tab:
         else:
             st.info("No cities match the current filters.")
 
-with economics_tab:
+def render_unit_economics() -> None:
     st.subheader("Per-order economics")
     if filtered.empty:
         st.info("No delivered orders match the selected filters.")
@@ -1125,13 +1509,13 @@ with economics_tab:
             filtered.groupby(["city", "hour_band"], as_index=False)
             .agg(
                 orders=("customer_id", "size"),
+                night_store_cost_per_order=("night_store_cost", "mean"),
+                margin_per_order=("margin", "mean"),
                 gmv_per_order=("gmv", "mean"),
                 discount_per_order=("discount", "mean"),
                 net_revenue_per_order=("net_revenue", "mean"),
                 rider_cost_per_order=("rider_cost", "mean"),
                 packaging_per_order=("packaging", "mean"),
-                night_store_cost_per_order=("night_store_cost", "mean"),
-                margin_per_order=("margin", "mean"),
             )
         )
         economics_table["hour_band"] = pd.Categorical(
@@ -1173,7 +1557,7 @@ with economics_tab:
             "Night store cost is allocated per store-night to Night 00-04 orders."
         )
 
-with experiment_tab:
+def render_experiment() -> None:
     st.subheader("Experiment lift by week")
     st.caption(
         "Night-order rates use the full assigned-user count for each group, "
@@ -1306,12 +1690,24 @@ with experiment_tab:
         )
         experiment_chart.update_traces(
             marker={"size": 7},
+            line={"shape": "spline", "width": 2.5},
+            fill="tozeroy",
             hovertemplate=(
                 "<b>%{fullData.name}</b><br>Week: %{x}"
                 "<br>Orders / assigned user: %{y:.4f}"
                 "<br>Night orders: %{customdata[0]:,.0f}<extra></extra>"
             ),
         )
+        for trace in experiment_chart.data:
+            gradient_color = (
+                "rgba(124,92,252,0.24)"
+                if trace.name == GROUP_LABELS[GROUP_FREE]
+                else "rgba(34,193,220,0.24)"
+            )
+            trace.fillgradient = {
+                "type": "vertical",
+                "colorscale": [[0, "rgba(255,255,255,0)"], [1, gradient_color]],
+            }
         experiment_chart.update_yaxes(
             title="Night orders per assigned user",
             tickformat=",.3f",
@@ -1349,7 +1745,7 @@ with experiment_tab:
                 )
         st.caption(experiment_takeaway)
 
-with fix_nights_tab:
+def render_fix_nights() -> None:
     st.subheader("City-level night scenarios")
     st.caption(
         "Always uses delivered night orders since 28 Sep 2026; sidebar filters do not apply."
@@ -1378,13 +1774,11 @@ with fix_nights_tab:
         control_users = assigned_user_counts[GROUP_CONTROL]
         control_scale = all_assigned_users / control_users
         scenario_rows = []
+        margin_comparison_rows = []
         scenario_columns = st.columns(4)
 
         for index, city in enumerate(all_cities):
             city_orders = launch_nights.loc[launch_nights["city"] == city]
-            free_orders = city_orders.loc[
-                city_orders["experiment_group"] == GROUP_FREE
-            ]
             control_orders = city_orders.loc[
                 city_orders["experiment_group"] == GROUP_CONTROL
             ]
@@ -1407,7 +1801,7 @@ with fix_nights_tab:
                 "store_cost": f"scenario_{city}_store_cost",
             }
             defaults = {
-                keys["waiver"]: "On",
+                keys["waiver"]: "Current mix",
                 keys["stores"]: default_stores,
                 keys["kept"]: 100,
                 keys["rider"]: default_rider,
@@ -1416,13 +1810,21 @@ with fix_nights_tab:
             for key, value in defaults.items():
                 if key not in st.session_state:
                     st.session_state[key] = value
+            old_waiver_values = {"On": "Current mix", "Off": "No fee waiver"}
+            if st.session_state[keys["waiver"]] in old_waiver_values:
+                st.session_state[keys["waiver"]] = old_waiver_values[
+                    st.session_state[keys["waiver"]]
+                ]
 
             with scenario_columns[index]:
-                with st.container(border=True):
+                with st.container(
+                    border=True,
+                    key=f"scenario-card-{city.lower()}",
+                ):
                     st.markdown(f"**{city}**")
-                    waiver = st.selectbox(
-                        "Fee waiver",
-                        options=["On", "Off"],
+                    delivery_option = st.selectbox(
+                        "Delivery option",
+                        options=["Current mix", "No fee waiver"],
                         key=keys["waiver"],
                     )
                     stores_open = st.slider(
@@ -1451,37 +1853,59 @@ with fix_nights_tab:
                         step=100.0,
                         key=keys["store_cost"],
                     )
+                    scenario_status = st.empty()
 
-            source_orders = free_orders if waiver == "On" else control_orders
-            baseline_orders = (
-                float(len(free_orders))
-                if waiver == "On"
-                else float(len(control_orders)) * control_scale
-            )
-            if source_orders.empty:
-                average_gmv = 0.0
-                average_discount = 0.0
-                average_fee = 0.0
-            else:
-                average_gmv = float(source_orders["gmv"].mean())
-                average_discount = float(source_orders["discount"].mean())
-                average_fee = float(source_orders["delivery_fee"].mean())
-
-            expected_kept_orders = baseline_orders * kept_percent / 100
-            margin_before_store_cost = (
-                0.22 * (average_gmv - average_discount)
-                + average_fee
-                - float(rider_cost)
-                - 7.0
-            )
             total_store_cost = float(store_cost) * stores_open * NIGHTS_SINCE_LAUNCH
-            if expected_kept_orders > 0:
-                margin_per_order = (
-                    margin_before_store_cost
-                    - total_store_cost / expected_kept_orders
+            option_inputs = (
+                ("Current mix", city_orders, float(len(city_orders))),
+                (
+                    "No fee waiver",
+                    control_orders,
+                    float(len(control_orders)) * control_scale,
+                ),
+            )
+            option_results = {}
+            for option, source_orders, baseline_orders in option_inputs:
+                if source_orders.empty:
+                    average_gmv = 0.0
+                    average_discount = 0.0
+                    average_fee = 0.0
+                else:
+                    average_gmv = float(source_orders["gmv"].mean())
+                    average_discount = float(source_orders["discount"].mean())
+                    average_fee = float(source_orders["delivery_fee"].mean())
+
+                expected_kept_orders = baseline_orders * kept_percent / 100
+                margin_before_store_cost = (
+                    0.22 * (average_gmv - average_discount)
+                    + average_fee
+                    - float(rider_cost)
+                    - 7.0
                 )
-            else:
-                margin_per_order = None
+                margin_per_order = (
+                    margin_before_store_cost - total_store_cost / expected_kept_orders
+                    if expected_kept_orders > 0
+                    else None
+                )
+                option_results[option] = {
+                    "baseline_orders": baseline_orders,
+                    "expected_kept_orders": expected_kept_orders,
+                    "margin_before_store_cost": margin_before_store_cost,
+                    "margin_per_order": margin_per_order,
+                }
+                margin_comparison_rows.append(
+                    {
+                        "City": city,
+                        "Option": option,
+                        "Margin / order": margin_per_order,
+                    }
+                )
+
+            selected_result = option_results[delivery_option]
+            baseline_orders = selected_result["baseline_orders"]
+            expected_kept_orders = selected_result["expected_kept_orders"]
+            margin_before_store_cost = selected_result["margin_before_store_cost"]
+            margin_per_order = selected_result["margin_per_order"]
             total_margin = (
                 margin_before_store_cost * expected_kept_orders - total_store_cost
             )
@@ -1490,10 +1914,30 @@ with fix_nights_tab:
                 if margin_before_store_cost > 0
                 else None
             )
+            scenario_is_profitable = (
+                margin_per_order is not None and margin_per_order >= 0
+            )
+            scenario_color = "#24A879" if scenario_is_profitable else LOSS_COLOR
+            scenario_status.markdown(
+                f"""
+                <style>
+                .st-key-scenario-card-{city.lower()} {{
+                    border-color: {scenario_color} !important;
+                    box-shadow: 0 4px 16px {scenario_color}22;
+                }}
+                </style>
+                <div class="scenario-status" style="color:{scenario_color}">
+                  <span>Projected margin / order</span>
+                  <strong>{format_rupees(margin_per_order) if margin_per_order is not None else "N/A"}</strong>
+                  <small>{"Profitable" if scenario_is_profitable else "Loss-making"}</small>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
             scenario_rows.append(
                 {
                     "City": city,
-                    "Fee waiver": waiver,
+                    "Delivery option": delivery_option,
                     "Baseline night orders": baseline_orders,
                     "Expected orders kept": expected_kept_orders,
                     "Night stores open": stores_open,
@@ -1531,18 +1975,41 @@ with fix_nights_tab:
             )
         )
         st.dataframe(scenario_display, hide_index=True, width="stretch")
+        st.markdown("#### Margin / order by city and option")
+        margin_comparison_display = pd.DataFrame(margin_comparison_rows)
+        margin_comparison_display["Margin / order"] = margin_comparison_display[
+            "Margin / order"
+        ].map(
+            lambda value: (
+                format_rupees(float(value)) if pd.notna(value) else "N/A"
+            )
+        )
+        st.dataframe(margin_comparison_display, hide_index=True, width="stretch")
         st.caption(
             "Break-even orders are retained orders needed to cover fixed store cost; "
             "a non-positive margin before store cost cannot break even."
         )
         st.markdown("#### Assumptions")
         st.caption(
-            f"Waiver on uses actual Free delivery night orders; waiver off uses "
-            f"Control orders scaled by all assigned users / Control users "
+            f"Current mix uses all Free delivery and Control night orders since "
+            f"28 Sep 2026, including their GMV, discount, and delivery fee. "
+            f"No fee waiver uses Control night orders scaled by all assigned users / "
+            f"Control users "
             f"({format_count(all_assigned_users)} / {format_count(control_users)}). "
-            "GMV, discount, and delivery fee are city-level group averages. "
+            "GMV, discount, and delivery fee are averaged over each option's source "
+            "orders. "
             "Night store cost is the selected cost per store-night × stores open × "
             f"{NIGHTS_SINCE_LAUNCH} nights. Rider cost is set per city; packaging "
             "is fixed at ₹7/order. Orders kept scales the baseline before fixed "
             "store cost is allocated."
         )
+
+
+if selected_page == "Overview":
+    render_overview()
+elif selected_page == "Unit economics":
+    render_unit_economics()
+elif selected_page == "Experiment":
+    render_experiment()
+else:
+    render_fix_nights()
