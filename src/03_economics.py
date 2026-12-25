@@ -25,6 +25,23 @@ GROUP BY city
 ORDER BY city
 """
 
+CITY_HOUR_QUERY = """
+SELECT
+    city,
+    hour_band,
+    count(*) AS orders,
+    round(avg(gmv), 2) AS gmv_per_order,
+    round(avg(discount), 2) AS discount_per_order,
+    round(avg(net_revenue), 2) AS net_revenue_per_order,
+    round(avg(rider_cost), 2) AS rider_cost_per_order,
+    round(avg(packaging), 2) AS packaging_per_order,
+    round(avg(night_store_cost), 2) AS night_store_cost_per_order,
+    round(avg(contribution_margin), 2) AS contribution_margin_per_order
+FROM order_economics
+GROUP BY city, hour_band
+ORDER BY city, min(order_hour)
+"""
+
 HOUR_BAND_QUERY = """
 SELECT
     hour_band,
@@ -207,10 +224,14 @@ def main() -> None:
             "Contribution margin / order",
         ]
         city_rows = connection.execute(CITY_QUERY).fetchall()
+        city_hour_rows = connection.execute(CITY_HOUR_QUERY).fetchall()
         hour_band_rows = connection.execute(HOUR_BAND_QUERY).fetchall()
         break_even_rows = connection.execute(BREAK_EVEN_QUERY).fetchall()
 
         city_table = markdown_table(["City", *metric_headers], city_rows)
+        city_hour_table = markdown_table(
+            ["City", "Hour band", *metric_headers], city_hour_rows
+        )
         hour_band_table = markdown_table(["Hour band", *metric_headers], hour_band_rows)
         break_even_table = markdown_table(
             [
@@ -240,6 +261,10 @@ def main() -> None:
                 "",
                 hour_band_table,
                 "",
+                "## By city and hour band",
+                "",
+                city_hour_table,
+                "",
                 "## Night break-even",
                 "",
                 "Break-even night orders equal total night store cost divided "
@@ -256,6 +281,8 @@ def main() -> None:
         print(city_table)
         print("\nBy hour band")
         print(hour_band_table)
+        print("\nBy city and hour band")
+        print(city_hour_table)
         print("\nNight break-even")
         print(break_even_table)
         print(f"\nSaved tables to {REPORT_FILE}")
