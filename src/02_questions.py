@@ -408,6 +408,7 @@ def main() -> None:
 
             query_cell = escape(" ".join(query.split()), quote=False)
             query_cell = query_cell.replace("|", "&#124;")
+	    query_cell = query_cell.replace("*", "&#42;")
             report_rows.append(
                 f"| {question} | {answer_cell} | <code>{query_cell}</code> |"
             )
